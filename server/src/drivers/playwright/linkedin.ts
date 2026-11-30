@@ -577,7 +577,12 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
     const before = await this.composerBaseline(page, SEL.messageBox);
     // 2026: Message is a link to /messaging/compose/...; LinkedIn opens it as a bubble on the same page.
     await btn.click();
-    const composer = await this.waitForComposer(page, url, name, SEL.messageBox, before);
+    let composer = await this.waitForComposer(page, url, name, SEL.messageBox, before);
+    // Now and then LinkedIn (2026) opens nothing at all for a click on Message; a second click usually does.
+    if (!composer && (await btn.isVisible().catch(() => false))) {
+      await btn.click();
+      composer = await this.waitForComposer(page, url, name, SEL.messageBox, before);
+    }
     if (!composer || composer === 'declined') {
       await page.keyboard.press('Escape');
       if (!composer) throw new DriverError('TRANSIENT', 'The message box did not open in time');

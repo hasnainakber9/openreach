@@ -26,6 +26,7 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
       'sid-stuck': { name: 'Sid Stuck', degree: '1st', otherBubbleFirst: true, noComposer: true },
       'ivy-inmail': { name: 'Ivy Inmail', degree: '2nd', inmail: 'compose', otherBubbleFirst: true, lateCard: true },
       'mona-minimized': { name: 'Mona Minimized', degree: '1st', collapsedCopy: true },
+      'dora-deaf': { name: 'Dora Deaf', degree: '2nd', deafFirstClick: true, inmail: 'compose' },
       'max-mueller': { name: 'Max Mueller', degree: '2nd', staleBubble: true },
       'lena-hidden': { name: 'Lena Hidden', degree: '2nd', connectInMoreMenu: true },
       'nina-navigate': { name: 'Nina Navigate', degree: '2nd', invitePage: true },
@@ -172,6 +173,12 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
     await settle();
     expect(events('message').at(-1)).toEqual({ type: 'message', slug: 'mona-minimized', text: 'Hello Mona' });
     expect(events('wrong')).toEqual([]);
+  }, 60_000);
+
+  it('clicks Message again when the first click opens nothing', async () => {
+    await driver.sendMessage(url('dora-deaf'), 'Hello Dora');
+    await settle();
+    expect(events('inmail').at(-1)).toMatchObject({ type: 'inmail', slug: 'dora-deaf', text: 'Hello Dora' });
   }, 60_000);
 
   it('reports a message box that never opens as worth retrying, not as "can\'t message this person"', async () => {

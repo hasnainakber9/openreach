@@ -41,6 +41,8 @@ export interface MockPerson {
   otherBubbleFirst?: boolean;
   // Message opens a collapsed copy of the composer below the bottom of the window first, then the real one.
   collapsedCopy?: boolean;
+  // The first click on Message opens nothing; the second one opens the composer.
+  deafFirstClick?: boolean;
   // 2026: the invitation dialog appears empty and draws its buttons a moment later, as LinkedIn's does.
   slowInvite?: boolean;
   // Clicking Connect opens no invitation dialog in time (the page is too slow, say).
@@ -266,6 +268,7 @@ document.addEventListener('click', (ev) => {
   if (act === 'message' && person.otherBubbleFirst) {
     setTimeout(() => bubble('ollie-other', 'Ollie Other', { card: false, onSend: () => log({ type: 'wrong', what: 'other bubble send' }) }), 100);
   }
+  if (act === 'message' && person.deafFirstClick && !window.__heard) { window.__heard = true; return; }
   if (act === 'message' && !person.noComposer) {
     const kind = person.degree === '1st' ? 'message' : 'inmail';
     const open = () => bubble(slug, name, { subject: kind === 'inmail', card: !person.lateCard, onSend: (m) => log(kind === 'inmail' ? { type: kind, slug, subject: m.subject, text: m.text } : { type: kind, slug, text: m.text }) });
