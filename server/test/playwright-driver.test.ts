@@ -26,6 +26,7 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
       'sid-stuck': { name: 'Sid Stuck', degree: '1st', otherBubbleFirst: true, noComposer: true },
       'ivy-inmail': { name: 'Ivy Inmail', degree: '2nd', inmail: 'compose', otherBubbleFirst: true, lateCard: true },
       'mona-minimized': { name: 'Mona Minimized', degree: '1st', collapsedCopy: true },
+      'vera-video': { name: 'Vera Video', degree: '2nd', inmail: 'compose', lateVideo: true },
       'cora-compose': { name: 'Cora Compose', degree: '2nd', inmail: 'compose', noComposer: true, composePage: true },
       'max-mueller': { name: 'Max Mueller', degree: '2nd', staleBubble: true },
       'lena-hidden': { name: 'Lena Hidden', degree: '2nd', connectInMoreMenu: true },
@@ -173,6 +174,12 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
     await settle();
     expect(events('message').at(-1)).toEqual({ type: 'message', slug: 'mona-minimized', text: 'Hello Mona' });
     expect(events('wrong')).toEqual([]);
+  }, 60_000);
+
+  it("doesn't take a profile video's dialog for LinkedIn refusing the message", async () => {
+    await driver.sendMessage(url('vera-video'), 'Hello Vera');
+    await settle();
+    expect(events('inmail').at(-1)).toMatchObject({ type: 'inmail', slug: 'vera-video', text: 'Hello Vera' });
   }, 60_000);
 
   it('writes from the Message link opened as a page when clicking it opens no message box', async () => {

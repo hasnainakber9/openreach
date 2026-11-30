@@ -625,9 +625,11 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
     await btn.click();
     let composer = await this.waitForComposer(page, url, name, SEL.messageBox, before);
     // Late 2026, LinkedIn often opens nothing for the click, or leaves for an empty /messaging/thread/new/.
-    // The link itself, opened as a page, is a compose window addressed to this person.
-    if (!composer && href && /^\/messaging\/compose\//.test(new URL(href, page.url()).pathname)) {
-      composer = await this.composePage(new URL(href, page.url()).toString());
+    // The link itself, opened as a page, is a compose window addressed to this person. A dialog without a
+    // message box ('declined') is usually LinkedIn asking for InMail, but the compose page has the last word:
+    // it shows a box only when this person can be messaged.
+    if ((!composer || composer === 'declined') && href && /^\/messaging\/compose\//.test(new URL(href, page.url()).pathname)) {
+      composer = (await this.composePage(new URL(href, page.url()).toString())) ?? composer;
     }
     if (!composer || composer === 'declined') {
       if (!composer) console.warn(`[driver] no message box: ${JSON.stringify(await composerLayout(page, SEL.messageBox))}`);

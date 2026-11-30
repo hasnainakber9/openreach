@@ -43,6 +43,9 @@ export interface MockPerson {
   collapsedCopy?: boolean;
   // The Message link opened as a page (/messaging/compose/) shows a composer addressed to this person.
   composePage?: boolean;
+  // A profile video's player puts its dialogs on the page only when Message is clicked, and the composer
+  // opens 2.5 s later.
+  lateVideo?: boolean;
   // 2026: the invitation dialog appears empty and draws its buttons a moment later, as LinkedIn's does.
   slowInvite?: boolean;
   // Clicking Connect opens no invitation dialog in time (the page is too slow, say).
@@ -271,7 +274,13 @@ document.addEventListener('click', (ev) => {
   if (act === 'message' && !person.noComposer) {
     const kind = person.degree === '1st' ? 'message' : 'inmail';
     const open = () => bubble(slug, name, { subject: kind === 'inmail', card: !person.lateCard, onSend: (m) => log(kind === 'inmail' ? { type: kind, slug, subject: m.subject, text: m.text } : { type: kind, slug, text: m.text }) });
-    if (person.collapsedCopy) {
+    if (person.lateVideo) {
+      const player = document.createElement('div');
+      player.className = 'video-js';
+      player.innerHTML = '<div class="vjs-error-display vjs-modal-dialog" role="dialog" aria-label="Modal Window" tabindex="-1"><p>The media could not be loaded.</p></div>';
+      document.querySelector('main').prepend(player);
+      setTimeout(open, 2500);
+    } else if (person.collapsedCopy) {
       // 2026: a collapsed copy below the bottom of the window comes first, the real composer a moment later.
       const copy = bubble(slug, name, { onSend: () => log({ type: 'wrong', what: 'collapsed copy send' }) });
       copy.style.cssText = 'position: fixed; top: 150vh; left: 300px; width: 160px;';

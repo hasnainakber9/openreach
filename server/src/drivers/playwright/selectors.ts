@@ -30,7 +30,8 @@ export const SEL = {
   contactInfoLink: 'a[href*="overlay/contact-info"]',
   // Dialogs other than a messaging bubble: LinkedIn keeps conversation bubbles open across pages and
   // marks them role="dialog" too, and their Send button must never be taken for an invitation's.
-  dialog: '[role="dialog"]:not(.msg-convo-wrapper):not(.msg-overlay-conversation-bubble):not([aria-label="Messaging"])',
+  // A profile video's player (video.js) adds role=dialog elements of its own, sometimes only after a click.
+  dialog: '[role="dialog"]:not(.msg-convo-wrapper):not(.msg-overlay-conversation-bubble):not([aria-label="Messaging"]):not(.vjs-modal-dialog)',
   modalClose: 'button[aria-label="Dismiss"], button[aria-label^="Close"]',
   // The profile's "More" menu: 2026 items are role=menuitem (some <a>, some <div>); older ones sat in an
   // artdeco dropdown.
