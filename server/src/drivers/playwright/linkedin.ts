@@ -122,6 +122,27 @@ function drawnInWindow(boxes: Locator): Promise<boolean[]> {
     .catch(() => [] as boolean[]);
 }
 
+// The message boxes on the page and the panels around them, as positions and classes only (no names), for
+// the log when the one clicking Message should have opened can't be found.
+function composerLayout(page: Page, boxSel: string) {
+  return page
+    .locator(boxSel)
+    .evaluateAll((els) => ({
+      window: [innerWidth, innerHeight],
+      path: location.pathname.replace(/\/in\/[^/]+/, '/in/*'),
+      boxes: els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const panel = el.closest('[class*="bubble"], [class*="msg-overlay"], [role=dialog]');
+        return {
+          at: [r.x, r.y, r.width, r.height].map(Math.round),
+          seen: el.hasAttribute('data-or-seen'),
+          panel: panel ? [...panel.classList].filter((c) => /bubble|overlay|minimi|expand|active/.test(c)).slice(0, 5).join(' ') : null,
+        };
+      }),
+    }))
+    .catch((e: Error) => ({ error: e.message.split('\n')[0] }));
+}
+
 // The first (or last) of `boxes` drawn inside the window, or null.
 async function onScreen(boxes: Locator, which: 'first' | 'last'): Promise<Locator | null> {
   const shown = await drawnInWindow(boxes);
@@ -569,6 +590,30 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
     return true;
   }
 
+  // Opens a /messaging/compose/ link from a profile's own top card and waits for its message box: the one on
+  // screen outside the floating conversation bubbles LinkedIn restores on every page. Null if none shows.
+  private async composePage(link: string): Promise<{ box: Locator; scope: Locator } | null> {
+    const page = await this.go(link);
+    const deadline = Date.now() + (this.o.composerTimeoutMs ?? 20_000);
+    while (Date.now() < deadline) {
+      const boxes = page.locator(SEL.messageBox);
+      const usable = await boxes
+        .evaluateAll(
+          (els, bubble) =>
+            els.map((el) => {
+              const r = el.getBoundingClientRect();
+              return !el.closest(bubble) && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.left < innerWidth;
+            }),
+          SEL.overlayBubble,
+        )
+        .catch(() => [] as boolean[]);
+      const i = usable.indexOf(true);
+      if (i >= 0) return this.pinComposer(page, boxes.nth(i));
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return null;
+  }
+
   async sendMessage(url: string, text: string) {
     const page = await this.openProfile(url);
     const name = await this.nameOf(page);
@@ -576,14 +621,16 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
     if (!btn) throw new DriverError('NOT_AVAILABLE', 'No Message option on this profile');
     const before = await this.composerBaseline(page, SEL.messageBox);
     // 2026: Message is a link to /messaging/compose/...; LinkedIn opens it as a bubble on the same page.
+    const href = await btn.getAttribute('href').catch(() => null);
     await btn.click();
     let composer = await this.waitForComposer(page, url, name, SEL.messageBox, before);
-    // Now and then LinkedIn (2026) opens nothing at all for a click on Message; a second click usually does.
-    if (!composer && (await btn.isVisible().catch(() => false))) {
-      await btn.click();
-      composer = await this.waitForComposer(page, url, name, SEL.messageBox, before);
+    // Late 2026, LinkedIn often opens nothing for the click, or leaves for an empty /messaging/thread/new/.
+    // The link itself, opened as a page, is a compose window addressed to this person.
+    if (!composer && href && /^\/messaging\/compose\//.test(new URL(href, page.url()).pathname)) {
+      composer = await this.composePage(new URL(href, page.url()).toString());
     }
     if (!composer || composer === 'declined') {
+      if (!composer) console.warn(`[driver] no message box: ${JSON.stringify(await composerLayout(page, SEL.messageBox))}`);
       await page.keyboard.press('Escape');
       if (!composer) throw new DriverError('TRANSIENT', 'The message box did not open in time');
       throw new DriverError('NOT_AVAILABLE', 'Messaging is not open for this person (InMail required)');

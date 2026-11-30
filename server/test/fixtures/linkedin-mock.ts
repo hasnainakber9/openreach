@@ -41,8 +41,8 @@ export interface MockPerson {
   otherBubbleFirst?: boolean;
   // Message opens a collapsed copy of the composer below the bottom of the window first, then the real one.
   collapsedCopy?: boolean;
-  // The first click on Message opens nothing; the second one opens the composer.
-  deafFirstClick?: boolean;
+  // The Message link opened as a page (/messaging/compose/) shows a composer addressed to this person.
+  composePage?: boolean;
   // 2026: the invitation dialog appears empty and draws its buttons a moment later, as LinkedIn's does.
   slowInvite?: boolean;
   // Clicking Connect opens no invitation dialog in time (the page is too slow, say).
@@ -268,7 +268,6 @@ document.addEventListener('click', (ev) => {
   if (act === 'message' && person.otherBubbleFirst) {
     setTimeout(() => bubble('ollie-other', 'Ollie Other', { card: false, onSend: () => log({ type: 'wrong', what: 'other bubble send' }) }), 100);
   }
-  if (act === 'message' && person.deafFirstClick && !window.__heard) { window.__heard = true; return; }
   if (act === 'message' && !person.noComposer) {
     const kind = person.degree === '1st' ? 'message' : 'inmail';
     const open = () => bubble(slug, name, { subject: kind === 'inmail', card: !person.lateCard, onSend: (m) => log(kind === 'inmail' ? { type: kind, slug, subject: m.subject, text: m.text } : { type: kind, slug, text: m.text }) });
@@ -570,6 +569,21 @@ export function mockLinkedIn(state: MockState) {
             shown = next;
             if (shown >= ${total}) e.target.hidden = true;
           };`,
+        ),
+      };
+    }
+    if (path === '/messaging/compose/') {
+      // The Message link opened as a page: a compose window for its recipient (or, for most people here,
+      // nothing usable). A bubble restored from earlier floats over it, as on LinkedIn.
+      const slug = (url.searchParams.get('recipient') ?? '').replace(/^ID-/, '');
+      const p = state.people[slug];
+      if (!p?.composePage) return { html: shell('<h2>New message</h2>') };
+      return {
+        html: shell(
+          '<h2>New message</h2><form class="msg-form"><div class="msg-form__contenteditable" contenteditable="true" role="textbox" aria-label="Write a message…"><p><br></p></div><button class="msg-form__send-button" type="submit">Send</button></form>',
+          `${composerScript}
+bubble('ollie-other', 'Ollie Other', { draft: 'Old draft', onSend: () => log({ type: 'wrong', what: 'restored bubble send' }) });
+document.querySelector('main form').addEventListener('submit', (e) => { e.preventDefault(); log({ type: 'message', slug: ${JSON.stringify(slug)}, text: document.querySelector('main [contenteditable]').innerText.trim(), via: 'compose' }); });`,
         ),
       };
     }
