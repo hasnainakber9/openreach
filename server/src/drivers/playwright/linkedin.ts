@@ -108,6 +108,27 @@ export async function profileLiAt(ctx: Pick<BrowserContext, 'cookies'>): Promise
 
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
+// Which of `boxes` are drawn inside the window. Composers open in LinkedIn's message panel at the bottom of
+// the window. Since late 2026 a collapsed copy of a new conversation's composer often comes first, below the
+// bottom of the window where it can't be typed in, and the real one opens a moment later.
+function drawnInWindow(boxes: Locator): Promise<boolean[]> {
+  return boxes
+    .evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+      }),
+    )
+    .catch(() => [] as boolean[]);
+}
+
+// The first (or last) of `boxes` drawn inside the window, or null.
+async function onScreen(boxes: Locator, which: 'first' | 'last'): Promise<Locator | null> {
+  const shown = await drawnInWindow(boxes);
+  const i = which === 'first' ? shown.indexOf(true) : shown.lastIndexOf(true);
+  return i < 0 ? null : boxes.nth(i);
+}
+
 export class PlaywrightLinkedInDriver implements LinkedInDriver {
   private ctx: BrowserContext | null = null;
   private page: Page | null = null;
@@ -328,18 +349,24 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
     const deadline = Date.now() + (this.o.composerTimeoutMs ?? 20_000);
     let answeredAt = 0;
     for (let poll = 0; Date.now() < deadline; poll++) {
-      if (bubble && (await bubble.locator(boxSel).count())) return this.pinComposer(page, bubble.last().locator(boxSel).last());
+      const own = bubble && (await onScreen(bubble.locator(boxSel), 'last'));
+      if (own) return this.pinComposer(page, own);
       if ((await dialogs.count()) > before.dialogs) {
         const d = dialogs.last();
-        if (await d.locator(boxSel).count()) return this.pinComposer(page, d.locator(boxSel).last());
-        answeredAt ||= Date.now();
-        if (Date.now() - answeredAt > 1500) return 'declined';
+        if (await d.locator(boxSel).count()) {
+          const box = await onScreen(d.locator(boxSel), 'last');
+          if (box) return this.pinComposer(page, box);
+        } else {
+          answeredAt ||= Date.now();
+          if (Date.now() - answeredAt > 1500) return 'declined';
+        }
       }
       const tag = `${poll}-${Math.round(Math.random() * 1e9)}`;
       const owners = await fresh
         .evaluateAll(composerOwners, { container: SEL.composerContainer, ownerLinks: SEL.bubbleOwnerLinks, title: SEL.bubbleTitle, recipients: SEL.bubbleRecipients, tag })
         .catch(() => []);
-      const i = owners.findIndex((o) => composerIsFor(o, ids, person));
+      const shown = await drawnInWindow(page.locator(`[data-or-fresh^="${tag}-"]`));
+      const i = owners.findIndex((o, k) => composerIsFor(o, ids, person) && shown[k]);
       if (i >= 0) return this.pinComposer(page, page.locator(`[data-or-fresh="${tag}-${i}"]`));
       await new Promise((r) => setTimeout(r, 250));
     }

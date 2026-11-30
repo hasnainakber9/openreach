@@ -39,6 +39,8 @@ export interface MockPerson {
   // only in its header, and this person's own bubble opens a while later (or never, with noComposer).
   // Sending from the other bubble logs a 'wrong' event.
   otherBubbleFirst?: boolean;
+  // Message opens a collapsed copy of the composer below the bottom of the window first, then the real one.
+  collapsedCopy?: boolean;
   // 2026: the invitation dialog appears empty and draws its buttons a moment later, as LinkedIn's does.
   slowInvite?: boolean;
   // Clicking Connect opens no invitation dialog in time (the page is too slow, say).
@@ -173,7 +175,14 @@ function topCard2026(slug: string, name: string, p: MockPerson | null) {
 const composerScript = `
 const outlet = () => {
   let host = document.getElementById('interop-outlet');
-  if (!host) { host = document.createElement('div'); host.id = 'interop-outlet'; document.body.appendChild(host); host.attachShadow({ mode: 'open' }); }
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'interop-outlet';
+    // Like LinkedIn's message panel: pinned to the bottom of the window, bubbles side by side.
+    host.style.cssText = 'position: fixed; bottom: 0; right: 0; display: flex; gap: 8px; align-items: flex-end; z-index: 10;';
+    document.body.appendChild(host);
+    host.attachShadow({ mode: 'open' });
+  }
   return host.shadowRoot;
 };
 const bubble = (slug, name, opts) => {
@@ -260,7 +269,12 @@ document.addEventListener('click', (ev) => {
   if (act === 'message' && !person.noComposer) {
     const kind = person.degree === '1st' ? 'message' : 'inmail';
     const open = () => bubble(slug, name, { subject: kind === 'inmail', card: !person.lateCard, onSend: (m) => log(kind === 'inmail' ? { type: kind, slug, subject: m.subject, text: m.text } : { type: kind, slug, text: m.text }) });
-    if (person.otherBubbleFirst) setTimeout(open, 1500);
+    if (person.collapsedCopy) {
+      // 2026: a collapsed copy below the bottom of the window comes first, the real composer a moment later.
+      const copy = bubble(slug, name, { onSend: () => log({ type: 'wrong', what: 'collapsed copy send' }) });
+      copy.style.cssText = 'position: fixed; top: 150vh; left: 300px; width: 160px;';
+      setTimeout(open, 800);
+    } else if (person.otherBubbleFirst) setTimeout(open, 1500);
     else open();
   }
 });`,

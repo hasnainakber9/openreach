@@ -25,6 +25,7 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
       'paula-pop': { name: 'Paula Pop', degree: '1st', otherBubbleFirst: true, lateCard: true },
       'sid-stuck': { name: 'Sid Stuck', degree: '1st', otherBubbleFirst: true, noComposer: true },
       'ivy-inmail': { name: 'Ivy Inmail', degree: '2nd', inmail: 'compose', otherBubbleFirst: true, lateCard: true },
+      'mona-minimized': { name: 'Mona Minimized', degree: '1st', collapsedCopy: true },
       'max-mueller': { name: 'Max Mueller', degree: '2nd', staleBubble: true },
       'lena-hidden': { name: 'Lena Hidden', degree: '2nd', connectInMoreMenu: true },
       'nina-navigate': { name: 'Nina Navigate', degree: '2nd', invitePage: true },
@@ -166,6 +167,13 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
     expect(events('message').at(-1)).toEqual({ type: 'message', slug: 'carl-classic', text: 'Hello Carl,\nthanks.' });
   }, 60_000);
 
+  it('types into the composer on screen, not the collapsed copy LinkedIn puts below the window first', async () => {
+    await driver.sendMessage(url('mona-minimized'), 'Hello Mona');
+    await settle();
+    expect(events('message').at(-1)).toEqual({ type: 'message', slug: 'mona-minimized', text: 'Hello Mona' });
+    expect(events('wrong')).toEqual([]);
+  }, 60_000);
+
   it('reports a message box that never opens as worth retrying, not as "can\'t message this person"', async () => {
     await expect(driver.sendMessage(url('sam-slow'), 'Hello Sam')).rejects.toMatchObject({ code: 'TRANSIENT' });
     expect(events('message').filter((e) => e.slug === 'sam-slow')).toEqual([]);
@@ -214,6 +222,7 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
       ['sam-slow', 'Sam', 'Head of Growth at Northwind'],
       ['paula-pop', 'Paula', 'Head of Growth at Northwind'],
       ['sid-stuck', 'Sid', 'Head of Growth at Northwind'],
+      ['mona-minimized', 'Mona', 'Head of Growth at Northwind'],
       ['carl-classic', 'Carl', 'Head of Growth at Northwind'],
     ]);
     const threads = await driver.inbox(0);
