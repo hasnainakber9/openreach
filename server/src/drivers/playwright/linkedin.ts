@@ -344,6 +344,33 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
     }
   }
 
+  // A message body, paragraphs kept apart with Shift+Enter (Enter would send early). The box is clicked
+  // once: clicking it again lands the caret in the middle of what is already typed, and later paragraphs
+  // went in there. The caret goes back to the end before each paragraph in case LinkedIn re-renders the box.
+  private async typeBody(box: Locator, text: string) {
+    const kb = box.page().keyboard;
+    await box.click();
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      await kb.press('Control+End');
+      for (const ch of lines[i]) await kb.type(ch, { delay: rand(25, 90) * (this.o.pace ?? 1) });
+      if (i < lines.length - 1) await kb.press('Shift+Enter');
+    }
+  }
+
+  // Reads the draft back from the box before Send. Anything other than the intended text (order,
+  // missing or extra words; spacing aside) is cleared and the composer closed, so nothing goes out.
+  private async checkDraft(box: Locator, text: string, scope: Locator) {
+    const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+    const typed = await box.innerText({ timeout: 3000 }).catch(() => '');
+    if (norm(typed) === norm(text)) return;
+    await box.click().catch(() => {});
+    await box.page().keyboard.press('Control+A');
+    await box.page().keyboard.press('Delete');
+    await this.closeComposer(scope);
+    throw new DriverError('TRANSIENT', 'The typed message did not match the text to send, so it was cleared and not sent');
+  }
+
   // Marks the composers already open before clicking Message, and counts the dialogs, so what the click
   // opens can be told apart. New bubbles open to the left of old ones, so the last composer is not
   // necessarily the new one.
@@ -638,13 +665,9 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
       throw new DriverError('NOT_AVAILABLE', 'Messaging is not open for this person (InMail required)');
     }
     await this.pause();
-    // Shift+Enter keeps paragraphs inside one message instead of sending early.
-    const lines = text.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      await this.type(composer.box, lines[i]);
-      if (i < lines.length - 1) await page.keyboard.press('Shift+Enter');
-    }
+    await this.typeBody(composer.box, text);
     await this.pause();
+    await this.checkDraft(composer.box, text, composer.scope);
     await composer.scope.locator(SEL.messageSend).last().click();
     await this.pause(1.5, 3);
     await this.closeComposer(composer.scope);
@@ -874,12 +897,9 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
       await this.type(subject, msg.subject);
       await this.pause(0.5, 1.2);
     }
-    const lines = msg.body.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      await this.type(composer.box, lines[i]);
-      if (i < lines.length - 1) await page.keyboard.press('Shift+Enter');
-    }
+    await this.typeBody(composer.box, msg.body);
     await this.pause();
+    await this.checkDraft(composer.box, msg.body, scope);
     const send = scope.locator(SEL.messageSend).last();
     await ((await send.count()) ? send : scope.getByRole('button', { name: LABELS.send }).last()).click();
     await this.pause(1.5, 3);

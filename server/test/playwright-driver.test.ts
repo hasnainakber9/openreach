@@ -169,6 +169,17 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
     expect(events('message').at(-1)).toEqual({ type: 'message', slug: 'carl-classic', text: 'Hello Carl,\nthanks.' });
   }, 60_000);
 
+  it('keeps long paragraphs in order: the caret stays at the end instead of wherever a click lands', async () => {
+    // Clicking the box again for each paragraph put the caret mid-text once paragraphs wrapped, scrambling the message.
+    const para = (w: string) => Array.from({ length: 40 }, (_, i) => `${w}${i}`).join(' ') + '.';
+    const text = ['Dear Professor Doe,', '', para('alpha'), '', para('beta'), '', para('gamma'), '', 'Best regards,', 'Sender Name'].join('\n');
+    await driver.sendMessage(url('jane-doe'), text);
+    await settle();
+    const sent = events('message').at(-1)!;
+    expect(sent.slug).toBe('jane-doe');
+    expect(String(sent.text).replace(/\s+/g, ' ').trim()).toBe(text.replace(/\s+/g, ' ').trim());
+  }, 120_000);
+
   it('types into the composer on screen, not the collapsed copy LinkedIn puts below the window first', async () => {
     await driver.sendMessage(url('mona-minimized'), 'Hello Mona');
     await settle();
