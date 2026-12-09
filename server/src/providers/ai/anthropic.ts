@@ -55,10 +55,25 @@ export const anthropicAi: ProviderDef<'ai'> = {
   fields: [
     { key: 'apiKey', label: 'API key', type: 'password', secret: true, required: true, placeholder: 'sk-ant-...', help: 'Create one in the Claude Console under API keys.' },
     { key: 'writerModel', label: 'Writing model', type: 'text', placeholder: ANTHROPIC_WRITER_MODEL, help: 'Used for drafts and personalization.' },
+    {
+      key: 'writerEffort',
+      label: 'Writing effort',
+      type: 'select',
+      options: [
+        { value: 'low', label: 'Low' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' },
+      ],
+      help: 'How much the writing model thinks before it writes. Higher is slower and costs more.',
+    },
     { key: 'classifierModel', label: 'Classification model', type: 'text', placeholder: ANTHROPIC_CLASSIFIER_MODEL, help: 'A faster, cheaper model for sorting replies.' },
   ],
   credentials: z.object({ apiKey: z.string().trim().min(10).max(400) }),
-  settings: z.object({ writerModel: modelName.default(ANTHROPIC_WRITER_MODEL), classifierModel: modelName.default(ANTHROPIC_CLASSIFIER_MODEL) }),
+  settings: z.object({
+    writerModel: modelName.default(ANTHROPIC_WRITER_MODEL),
+    writerEffort: z.enum(['low', 'medium', 'high']).default('medium'),
+    classifierModel: modelName.default(ANTHROPIC_CLASSIFIER_MODEL),
+  }),
   create(ctx, cfg): AiProvider {
     const apiKey: string = cfg.credentials.apiKey ?? '';
     const secrets = [apiKey];
@@ -92,7 +107,7 @@ export const anthropicAi: ProviderDef<'ai'> = {
             max_tokens: req.maxTokens + THINKING_ROOM,
             system: req.system,
             messages: [{ role: 'user', content: req.prompt }],
-            output_config: { effort: req.tier === 'writer' ? 'medium' : 'low' },
+            output_config: { effort: req.tier === 'writer' ? cfg.settings.writerEffort : 'low' },
             ...(fallback ? { betas: [FALLBACK_BETA], fallbacks: 'default' as const } : {}),
           });
         } catch (e) {

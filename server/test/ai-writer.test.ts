@@ -370,7 +370,7 @@ describe('Anthropic provider', () => {
     const owner = await api.register('Acme');
     const created = await api.call('POST', '/api/integrations', { kind: 'ai', provider: 'anthropic', credentials: { apiKey: KEY } });
     expect(created.status).toBe(200);
-    expect(created.body.settings).toEqual({ writerModel: 'claude-sonnet-5-5', classifierModel: 'claude-haiku-5-5' });
+    expect(created.body.settings).toEqual({ writerModel: 'claude-sonnet-5-5', writerEffort: 'medium', classifierModel: 'claude-haiku-5-5' });
     expect(created.body.credentials.apiKey).toBe('••••3456');
     expect(created.raw).not.toContain(KEY);
     expect(api.w.ctx.db.get<{ credentials_enc: string }>('SELECT credentials_enc FROM integrations')!.credentials_enc).not.toContain(KEY);
@@ -401,6 +401,25 @@ describe('Anthropic provider', () => {
 
     const tested = await api.call('POST', `/api/integrations/${created.body.id}/test`);
     expect(tested.body).toEqual({ ok: true, message: 'Connected. Claude Sonnet 5.5 writes, Claude Haiku 5.5 classifies.' });
+  });
+
+  it('sends the chosen writing effort for drafts and keeps sorting replies at low effort', async () => {
+    const api = await makeApi();
+    const owner = await api.register('Acme');
+    const created = await api.call('POST', '/api/integrations', { kind: 'ai', provider: 'anthropic', credentials: { apiKey: KEY }, settings: { writerModel: 'claude-opus-5-5', writerEffort: 'high' } });
+    expect(created.body.settings).toMatchObject({ writerModel: 'claude-opus-5-5', writerEffort: 'high' });
+    const fetch = fakeFetch([{ method: 'POST', url: /^https:\/\/api\.anthropic\.com\/v1\/messages/, reply: () => ({ json: anthropicReply() }) }]);
+    api.w.ctx.fetch = fetch;
+    const ai = api.w.ctx.providers.get(owner.workspaceId, 'ai')!;
+    await ai.complete(req());
+    await ai.complete(req('classifier'));
+    expect(JSON.parse(fetch.calls[0].body!)).toMatchObject({ model: 'claude-opus-5-5', output_config: { effort: 'high' } });
+    expect(JSON.parse(fetch.calls[1].body!)).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } });
+    const other = await makeApi();
+    await other.register('Beta');
+    const bad = await other.call('POST', '/api/integrations', { kind: 'ai', provider: 'anthropic', credentials: { apiKey: KEY }, settings: { writerEffort: 'max' } });
+    expect(bad.status).toBe(400);
+    expect(bad.raw).toContain('writerEffort');
   });
 
   it('maps API errors to provider errors without leaking the key', async () => {
