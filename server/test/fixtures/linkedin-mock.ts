@@ -50,6 +50,9 @@ export interface MockPerson {
   slowInvite?: boolean;
   // Clicking Connect opens no invitation dialog in time (the page is too slow, say).
   noInviteDialog?: boolean;
+  // December 2026: Connect links to the profile itself and the invitation opens in a native <dialog open>
+  // (no role attribute), while closed <dialog> elements of LinkedIn's own sit on the page all along.
+  nativeInvite?: boolean;
   // The profile has a video (an intro or featured one): its player (video.js) puts two role=dialog elements
   // on the page, ahead of any dialog LinkedIn opens later. The first one, its error message, shows because
   // the media fails to load in the automated browser; the caption settings stay hidden.
@@ -79,13 +82,14 @@ const shell = (body: string, script = '', title = 'LinkedIn') => `<!doctype html
 <script>
 const log = (e) => fetch('/__event', { method: 'POST', body: JSON.stringify(e) });
 const dialog = (html) => { const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.innerHTML = html; document.body.appendChild(d); return d; };
+const nativeDialog = (html) => { const d = document.createElement('dialog'); d.innerHTML = html; document.body.appendChild(d); d.showModal(); return d; };
 ${script}
 </script></body></html>`;
 
 // The invitation dialog, as LinkedIn has shown it so far (not seen in the 2026 snapshots).
 const inviteDialogScript = `
-const inviteDialog = (slug, first, slow) => {
-  const d = dialog(slow ? '<p>Loading…</p>' : '');
+const inviteDialog = (slug, first, slow, native) => {
+  const d = native ? nativeDialog(slow ? '<p>Loading…</p>' : '') : dialog(slow ? '<p>Loading…</p>' : '');
   const fill = () => {
     d.innerHTML = '<p>You can add a note to personalize your invitation to ' + first + '.</p><button aria-label="Add a note" id="addnote">Add a note</button><button aria-label="Send without a note" id="nonote">Send without a note</button>';
     d.querySelector('#nonote').onclick = () => { log({ type: 'connect', slug, text: '' }); d.remove(); };
@@ -110,7 +114,7 @@ function degreeLines(p: MockPerson | null) {
 function actionRow(slug: string, p: MockPerson | null, copy: boolean) {
   if (!p) return `<button type="button" class="gvylw7 gvylw6" data-act="more" ${copy ? 'aria-label="More"' : ''}><span class="gvylje gvylo1">More</span></button>`;
   const message = `<a class="gvylw7 gvylw6 gvyt0" aria-disabled="false" data-act="message" href="/messaging/compose/?profileUrn=urn%3Ali%3Afsd_profile%3AID-${slug}&amp;recipient=ID-${slug}&amp;screenContext=NON_SELF_PROFILE_VIEW"><svg id="paper-plane-diagonal-outline-small" aria-hidden="true"></svg><span class="gvylje gvylo1">Message</span></a>`;
-  const connect = `<a class="gvylw7 gvylw6 gvyt0" aria-disabled="false" data-act="${p.invitePage ? 'invite-page' : 'connect'}" href="/preload/custom-invite/?vanityName=${slug}" aria-label="Invite ${esc(p.name)} to connect"><svg id="person-plus-outline-small" aria-hidden="true"></svg><div class="gvyhn4"><span class="gvylje gvylo1"><span>Connect</span></span></div></a>`;
+  const connect = `<a class="gvylw7 gvylw6 gvyt0" aria-disabled="false" data-act="${p.invitePage ? 'invite-page' : 'connect'}" href="${p.nativeInvite ? `/in/${slug}/` : `/preload/custom-invite/?vanityName=${slug}`}" aria-label="Invite ${esc(p.name)} to connect"><svg id="person-plus-outline-small" aria-hidden="true"></svg><div class="gvyhn4"><span class="gvylje gvylo1"><span>Connect</span></span></div></a>`;
   const pending = `<button type="button" class="gvylw7 gvylw6" data-act="pending" aria-label="Pending, click to withdraw invitation sent to ${esc(p.name)}"><span class="gvylje gvylo1">Pending</span></button>`;
   const more = `<button type="button" class="gvylw7 gvylw6" data-act="more" aria-expanded="false" ${copy ? 'aria-label="More"' : ''}><span class="gvylje gvylo1">More</span></button>`;
   const primary = p.degree === '1st' ? '' : p.pending ? pending : p.connectInMoreMenu ? '' : connect;
@@ -231,6 +235,15 @@ ${composerScript}
 const slug = ${JSON.stringify(slug)}, name = ${JSON.stringify(name)}, first = ${JSON.stringify(first)};
 const person = ${JSON.stringify(p ?? {})};
 // LinkedIn renders the profile by script, a while after the document has loaded.
+if (person.nativeInvite) {
+  // Closed dialogs LinkedIn keeps on the page: never the invitation, whatever buttons they hold.
+  for (let i = 0; i < 2; i++) {
+    const c = document.createElement('dialog');
+    c.innerHTML = '<button aria-label="Send without a note">Send without a note</button>';
+    c.querySelector('button').onclick = () => log({ type: 'wrong', what: 'closed dialog' });
+    document.body.appendChild(c);
+  }
+}
 setTimeout(() => {
   document.querySelector('main').innerHTML = ${JSON.stringify(body)};
   const menu = document.createElement('div');
@@ -263,7 +276,7 @@ document.addEventListener('click', (ev) => {
     dialog('<section><h3>Email</h3><a href="mailto:${p?.email ?? ''}">${p?.email ?? ''}</a></section><button aria-label="Dismiss" onclick="this.parentElement.remove()">x</button>');
   }
   if (act === 'follow') { log({ type: 'follow', slug }); t.querySelector('p').textContent = 'Following'; }
-  if (act === 'connect' && !person.noInviteDialog) inviteDialog(slug, first, !!person.slowInvite);
+  if (act === 'connect' && !person.noInviteDialog) inviteDialog(slug, first, !!person.slowInvite, !!person.nativeInvite);
   if (act === 'pending') {
     const d = dialog('<p>Withdraw invitation?</p><button>Withdraw</button>');
     d.querySelector('button').onclick = () => { log({ type: 'withdraw', slug }); d.remove(); };

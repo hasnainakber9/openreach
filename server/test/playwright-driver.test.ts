@@ -33,6 +33,7 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
       'nina-navigate': { name: 'Nina Navigate', degree: '2nd', invitePage: true },
       'sara-slowinvite': { name: 'Sara Slowinvite', degree: '2nd', slowInvite: true },
       'vic-video': { name: 'Vic Video', degree: '2nd', videoPlayer: true, slowInvite: true },
+      'nell-native': { name: 'Nell Native', degree: '2nd', nativeInvite: true, slowInvite: true },
       'stan-stall': { name: 'Stan Stall', degree: '2nd', connectInMoreMenu: true, noInviteDialog: true },
       'pat-pending': { name: 'Pat Pending', degree: '2nd', pending: true },
       'olga-open': { name: 'Olga Open', degree: '2nd', inmail: 'compose' },
@@ -123,6 +124,16 @@ describe.skipIf(!haveBrowser)('Playwright LinkedIn driver (against a local mock)
     expect(await driver.connect(url('sara-slowinvite'), 'Hi Sara')).toBe('sent');
     await settle();
     expect(events('connect').at(-1)).toEqual({ type: 'connect', slug: 'sara-slowinvite', text: 'Hi Sara' });
+  }, 90_000);
+
+  it('sends an invitation from a native <dialog>, not from the closed ones on the page', async () => {
+    expect(await driver.connect(url('nell-native'), '')).toBe('sent');
+    await settle();
+    expect(events('connect').at(-1)).toEqual({ type: 'connect', slug: 'nell-native', text: '' });
+    expect(await driver.connect(url('nell-native'), 'Hi Nell')).toBe('sent');
+    await settle();
+    expect(events('connect').at(-1)).toEqual({ type: 'connect', slug: 'nell-native', text: 'Hi Nell' });
+    expect(events('wrong')).toEqual([]);
   }, 90_000);
 
   it('uses the invitation dialog, not the dialogs of a profile video player', async () => {

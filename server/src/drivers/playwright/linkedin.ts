@@ -362,7 +362,10 @@ export class PlaywrightLinkedInDriver implements LinkedInDriver {
   // missing or extra words; spacing aside) is cleared and the composer closed, so nothing goes out.
   private async checkDraft(box: Locator, text: string, scope: Locator) {
     const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
-    const typed = await box.innerText({ timeout: 3000 }).catch(() => '');
+    // A <textarea> (Sales Navigator's composer) holds its text in value; a contenteditable box in innerText.
+    const typed = await box
+      .evaluate((el) => (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement ? el.value : (el as HTMLElement).innerText), undefined, { timeout: 3000 })
+      .catch(() => '');
     if (norm(typed) === norm(text)) return;
     await box.click().catch(() => {});
     await box.page().keyboard.press('Control+A');
