@@ -27,6 +27,8 @@ import { assignVariant } from './variants.js';
 export { accountLimits, exhaustedActions, schedule, usage } from './capacity.js';
 
 const MAX_ATTEMPTS = 3;
+// Failures in a row of one action, across people, after which the account stops that action for a day.
+const FAILURE_STREAK = 5;
 const FREE_STEPS_PER_TICK = 2000;
 // How many due leads an account looks through per tick for one it may act on.
 const ACTION_CANDIDATES = 20;
@@ -542,9 +544,23 @@ export class Engine {
           logActivity(ctx, { ...base, status: 'failed', detail: e.message });
           return true;
         }
-        default:
+        default: {
           this.retry(campaign, job, base, e.message);
+          // The same action failing for person after person is LinkedIn's doing, not theirs (a weekly invite
+          // cap whose notice the driver doesn't recognise, a changed page). Keep trying and LinkedIn sees one
+          // profile visit after another: back off this action for a day instead.
+          const last = ctx.db.all<{ status: string }>(
+            'SELECT status FROM activity WHERE account_id = ? AND type = ? ORDER BY id DESC LIMIT ?',
+            [a.id, base.type, FAILURE_STREAK],
+          );
+          if (last.length === FAILURE_STREAK && last.every((r) => r.status === 'failed')) {
+            const cooldowns = json<Record<string, number>>(a.cooldowns, {});
+            cooldowns[base.type] = ctx.clock.now() + DAY;
+            ctx.db.run('UPDATE accounts SET cooldowns = ? WHERE id = ?', [JSON.stringify(cooldowns), a.id]);
+            console.warn(`[engine] account ${a.id}: ${base.type} failed ${FAILURE_STREAK} times in a row; pausing it for a day`);
+          }
           return true;
+        }
       }
     }
   }

@@ -155,6 +155,26 @@ describe('campaign engine', () => {
     expect(JSON.parse(w.account().cooldowns).connect).toBeGreaterThan(w.ctx.clock.now());
   });
 
+  it('stops an action for a day when it fails for person after person', async () => {
+    const w = makeWorld();
+    let calls = 0;
+    w.ctx.drivers.factory = () =>
+      ({
+        recentConnections: async () => [],
+        inbox: async () => [],
+        connect: async () => {
+          calls++;
+          throw new DriverError('TRANSIENT', 'The invitation dialog did not open in time');
+        },
+        close: async () => {},
+      }) as unknown as LinkedInDriver;
+    const { id } = makeCampaign(w, inviteThenMessage, {}, addLeads(w, 20));
+    await runFor(w, 12 * HOUR);
+    expect(calls).toBe(5);
+    expect(JSON.parse(w.account().cooldowns).connect).toBeGreaterThan(w.ctx.clock.now());
+    expect(states(w, id).active).toBe(20);
+  });
+
   it('retries transient failures, then gives up on the lead', async () => {
     const w = makeWorld();
     w.ctx.drivers.factory = () =>
